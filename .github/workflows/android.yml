@@ -72,7 +72,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
-          script: bash .github/diagnose.sh
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest
+            ./gradlew :app:installDebug
+            adb shell am start -W -n io.github.fuzzhawk.hexchords/.MainActivity
+            sleep 5
+            adb exec-out screencap -p > screenshot.png
 
       - name: List the test results
         if: always()
