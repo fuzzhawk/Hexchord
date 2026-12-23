@@ -13,6 +13,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -187,7 +188,10 @@ class MainActivity : ComponentActivity() {
     /** Called from assets/android.js, on a WebView thread. */
     private inner class Bridge {
         @JavascriptInterface
-        fun save(name: String, type: String, data: String) {
+        fun save(name: String, data: String) {
+            // Android adds a second extension (.mid.rtx) unless the type is the one it pairs with this extension.
+            val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.'))
+                ?: "application/octet-stream"
             pendingSave.writeBytes(Base64.decode(data, Base64.DEFAULT))
             runOnUiThread {
                 val create = Intent(Intent.ACTION_CREATE_DOCUMENT)

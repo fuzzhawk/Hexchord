@@ -13,7 +13,7 @@
 
   window.exportMidi = () => {
     const all = midi('cbd'); if (!all) return nothing();
-    app.save(baseName() + '.mid', 'audio/midi', b64(all));
+    app.save(baseName() + '.mid', b64(all));
   };
   const share = parts => {
     const files = parts.map(([which, suffix]) => [baseName() + suffix + '.mid', midi(which)]).filter(f => f[1]);
@@ -22,7 +22,7 @@
   };
   $('backup').onclick = () => {
     const data = JSON.stringify({ app: 'hex-chords', v: 1, songs: [...songs.values()] }, null, 1);
-    app.save('hex-chords-songs.json', 'application/json', b64(new TextEncoder().encode(data)));
+    app.save('hex-chords-songs.json', b64(new TextEncoder().encode(data)));
   };
 
   const drawWebPanels = drawPanels;

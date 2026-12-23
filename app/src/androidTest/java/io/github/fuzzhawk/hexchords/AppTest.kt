@@ -10,6 +10,8 @@ import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -74,25 +76,14 @@ class AppTest {
     }
 
     @Test
-    fun midiSavesThroughTheFilePicker() {
-        val name = "device-test-${System.currentTimeMillis()}.mid"
-        js("put(DEF()); songs.set('t', { name: '${name.removeSuffix(".mid")}', song: DEF() }); S.songId = 't'")
-        js("document.querySelector('[data-tab=\"3\"]').click(); document.getElementById('export').click()")
-        // The picker shows Save before it is ready, and ignores taps until it is enabled.
-        val ready = By.clickable(true).enabled(true).text(Pattern.compile("save", Pattern.CASE_INSENSITIVE))
-        val save = device.wait(Until.findObject(ready), 20_000)
-        assertNotNull("The file picker did not open", save)
-        save.click()
+    fun midiSavesThroughTheFilePicker() = saveMidi()
 
-        val expected = MessageDigest.getInstance("MD5").digest(referenceMidi()).toHex()
-        val deadline = SystemClock.uptimeMillis() + 20_000
-        var saved = ""
-        while (!saved.startsWith(expected) && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(200)
-            saved = device.executeShellCommand("find /sdcard/ -name $name -exec md5sum {} ;")
-        }
-        if (!saved.startsWith(expected)) fail("Expected a file with MD5 $expected but found \"$saved\"\n${onScreen()}")
-        device.executeShellCommand("rm ${saved.substringAfter(' ').trim()}")
+    @Test
+    fun midiSavesWhenAndroidRestartsTheAppBehindThePicker() = saveMidi {
+        var before: MainActivity? = null
+        app.onActivity { before = it; it.recreate() }
+        SystemClock.sleep(3_000)
+        app.onActivity { assertNotSame("The app did not restart", before, it) }
     }
 
     @Test
@@ -122,10 +113,40 @@ class AppTest {
         fail("Expected $expected but got $last from: $code\n${onScreen()}")
     }
 
+    /** Saves the default song from the Export tab, and checks the name and contents of the file on the phone. */
+    private fun saveMidi(whilePicking: () -> Unit = {}) {
+        val name = "device-test-${System.currentTimeMillis()}"
+        js("put(DEF()); songs.set('t', { name: '$name', song: DEF() }); S.songId = 't'")
+        js("document.querySelector('[data-tab=\"3\"]').click(); document.getElementById('export').click()")
+        assertTrue("The file picker did not open", device.wait(Until.hasObject(PICKER), 20_000))
+        whilePicking()
+        // The picker's layout can still be moving when Save appears, so a tap may miss. Try again while it is open.
+        for (attempt in 1..5) {
+            device.waitForIdle()
+            device.wait(Until.findObject(SAVE), 5_000)?.click()
+            if (device.wait(Until.gone(PICKER), 5_000)) break
+        }
+
+        val expected = "${MessageDigest.getInstance("MD5").digest(referenceMidi()).toHex()}  /sdcard/Download/$name.mid"
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        var saved = ""
+        while (saved != expected && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(200)
+            saved = device.executeShellCommand("md5sum /sdcard/Download/$name.mid").trim()
+        }
+        val files = device.executeShellCommand("ls /sdcard/Download")
+        assertEquals("In Downloads: $files\n${onScreen()}", expected, saved)
+    }
+
     private fun onScreen() = "On screen, in ${device.currentPackageName}: " +
         device.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text}${if (it.isEnabled) "" else " (disabled)"}" }
 
     private fun referenceMidi() = instrumentation.context.assets.open("default-song.mid").use { it.readBytes() }
 
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        val PICKER = By.pkg(Pattern.compile(".*documentsui"))
+        val SAVE = By.clickable(true).enabled(true).text(Pattern.compile("save", Pattern.CASE_INSENSITIVE))
+    }
 }
