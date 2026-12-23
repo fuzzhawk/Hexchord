@@ -1,13 +1,10 @@
-pip install -q pillow --break-system-packages
-shot() { adb exec-out screencap -p > s.png; python3 -c "
-from PIL import Image; Image.open('s.png').convert('RGB').resize((432,960)).save('s.jpg',quality=60)"; echo "SHOT-$1"; base64 -w 400 s.jpg | sed 's/^/B64:/'; echo "END-$1"; }
-A=io.github.fuzzhawk.hexchords
+A=io.github.fuzzhawk.hexchords; D=$(adb shell pm list packages | grep -oE '[a-z.]*documentsui' | head -1); echo "PICKER $D"
+cp .github/AppTest.tmp app/src/androidTest/java/io/github/fuzzhawk/hexchords/AppTest.kt
 ./gradlew -q :app:installDebug :app:installDebugAndroidTest
-adb shell am start -W -n $A/.MainActivity; sleep 6; shot main
-for i in 1 2 3 4 5 6 7 8; do
-  adb logcat -c
-  adb shell am instrument -w -e class $A.AppTest#midiSavesThroughTheFilePicker $A.test/androidx.test.runner.AndroidJUnitRunner > out.txt
-  echo "TRY $i"; grep -E 'OK|Expected|On screen|Error' out.txt
-  if ! grep -q '^OK' out.txt; then adb logcat -d | grep -iE 'documentsui|hexchords|chromium|ActivityTaskManager' | tail -40 | sed 's/^/LOG:/'; fi
-done
+run() { adb shell am instrument -w -e class $A.AppTest#$1 $A.test/androidx.test.runner.AndroidJUnitRunner > out.txt; echo "TRY $2 $1 $(grep -E '^OK|Expected|On screen|Error|crashed' out.txt | tr -d '\r' | tr '\n' ' ')"; }
+cold() { adb shell pm clear $D > /dev/null; adb shell am force-stop com.google.android.providers.media.module; }
+for i in 1 2 3 4 5 6; do cold; run tempOldSelector cold$i; cold; run midiSavesThroughTheFilePicker cold$i; done
+adb shell settings put global always_finish_activities 1
+for i in 1 2 3; do run midiSavesThroughTheFilePicker finish$i; done
+adb shell settings put global always_finish_activities 0
 adb shell am instrument -w $A.test/androidx.test.runner.AndroidJUnitRunner | grep -vE '^\s+at '

@@ -20,6 +20,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -30,30 +31,22 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
 /** Hosts the Hex chords web app, bundled as assets, and gives it Android's file picker, share sheet and back button. */
 class MainActivity : ComponentActivity() {
 
-    private class PendingSave(val bytes: ByteArray, val doneMessage: String)
-
     lateinit var web: WebView
         private set
 
-    private var pendingSave: PendingSave? = null
+    /** The file being saved. On disk, because Android may close the app while the file picker is open. */
+    private val pendingSave by lazy { File(cacheDir, "pending-save") }
     private var pendingOpen: ValueCallback<Array<Uri>>? = null
 
     private val saveFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val save = pendingSave
-        pendingSave = null
         val uri = result.data?.data
-        when {
-            result.resultCode != Activity.RESULT_OK || uri == null -> toast("Cancelled. Nothing was saved.")
-            save == null -> toast("Couldn’t save the file. Try again.")
-            else -> write(uri, save)
-        }
+        if (result.resultCode != Activity.RESULT_OK || uri == null) toast("Cancelled. Nothing was saved.") else write(uri)
     }
 
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -161,12 +154,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun write(uri: Uri, save: PendingSave) {
+    private fun write(uri: Uri) {
         thread {
             val saved = runCatching {
-                checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(save.bytes) }
+                val bytes = pendingSave.readBytes()
+                checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             }.isSuccess
-            runOnUiThread { toast(if (saved) save.doneMessage else "Couldn’t save the file there. Try another folder.") }
+            runOnUiThread { toast(if (saved) "Saved" else "Couldn’t save the file there. Try another folder.") }
         }
     }
 
@@ -188,17 +182,14 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    private fun toast(message: String) {
-        if (!isDestroyed) web.evaluateJavascript("toast(${JSONObject.quote(message)})", null)
-    }
+    private fun toast(message: String) = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
 
     /** Called from assets/android.js, on a WebView thread. */
     private inner class Bridge {
         @JavascriptInterface
-        fun save(name: String, type: String, data: String, doneMessage: String) {
-            val bytes = Base64.decode(data, Base64.DEFAULT)
+        fun save(name: String, type: String, data: String) {
+            pendingSave.writeBytes(Base64.decode(data, Base64.DEFAULT))
             runOnUiThread {
-                pendingSave = PendingSave(bytes, doneMessage)
                 val create = Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(type)
@@ -206,7 +197,6 @@ class MainActivity : ComponentActivity() {
                 try {
                     saveFile.launch(create)
                 } catch (e: ActivityNotFoundException) {
-                    pendingSave = null
                     toast("This phone has no file picker. Try Share instead.")
                 }
             }

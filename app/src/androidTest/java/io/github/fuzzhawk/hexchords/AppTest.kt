@@ -14,6 +14,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
@@ -40,8 +41,7 @@ class AppTest {
 
     @Test
     fun defaultSongExportsTheReferenceMidi() {
-        val expected = instrumentation.context.assets.open("default-song.mid").use { it.readBytes() }
-            .joinToString("") { "%02x".format(it) }
+        val expected = referenceMidi().toHex()
         js("put(DEF())")
         assertEquals("\"$expected\"", js("[...midi('cbd')].map(x => x.toString(16).padStart(2, '0')).join('')"))
     }
@@ -75,12 +75,24 @@ class AppTest {
 
     @Test
     fun midiSavesThroughTheFilePicker() {
-        js("window.said = []; const say = toast; window.toast = s => { said.push(s); say(s); }")
+        val name = "device-test-${System.currentTimeMillis()}.mid"
+        js("put(DEF()); songs.set('t', { name: '${name.removeSuffix(".mid")}', song: DEF() }); S.songId = 't'")
         js("document.querySelector('[data-tab=\"3\"]').click(); document.getElementById('export').click()")
-        val save = device.wait(Until.findObject(By.clickable(true).text(Pattern.compile("save", Pattern.CASE_INSENSITIVE))), 20_000)
+        // The picker shows Save before it is ready, and ignores taps until it is enabled.
+        val ready = By.clickable(true).enabled(true).text(Pattern.compile("save", Pattern.CASE_INSENSITIVE))
+        val save = device.wait(Until.findObject(ready), 20_000)
         assertNotNull("The file picker did not open", save)
         save.click()
-        waitFor("said.join()", "\"MIDI file saved\"")
+
+        val expected = MessageDigest.getInstance("MD5").digest(referenceMidi()).toHex()
+        val deadline = SystemClock.uptimeMillis() + 20_000
+        var saved = ""
+        while (!saved.startsWith(expected) && SystemClock.uptimeMillis() < deadline) {
+            SystemClock.sleep(200)
+            saved = device.executeShellCommand("find /sdcard/ -name $name -exec md5sum {} ;")
+        }
+        if (!saved.startsWith(expected)) fail("Expected a file with MD5 $expected but found \"$saved\"\n${onScreen()}")
+        device.executeShellCommand("rm ${saved.substringAfter(' ').trim()}")
     }
 
     @Test
@@ -107,7 +119,13 @@ class AppTest {
             if (last == expected) return
             SystemClock.sleep(200)
         }
-        val onScreen = device.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text}${if (it.isEnabled) "" else " (disabled)"}" }
-        fail("Expected $expected but got $last from: $code\nOn screen, in ${device.currentPackageName}: $onScreen")
+        fail("Expected $expected but got $last from: $code\n${onScreen()}")
     }
+
+    private fun onScreen() = "On screen, in ${device.currentPackageName}: " +
+        device.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text}${if (it.isEnabled) "" else " (disabled)"}" }
+
+    private fun referenceMidi() = instrumentation.context.assets.open("default-song.mid").use { it.readBytes() }
+
+    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 }
