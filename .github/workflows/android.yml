@@ -72,11 +72,22 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
-          script: ./gradlew :app:connectedDebugAndroidTest
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest
+            ./gradlew :app:installDebug
+            adb shell am start -W -n io.github.fuzzhawk.hexchords/.MainActivity
+            sleep 5
+            adb exec-out screencap -p > screenshot.png
 
-      - name: Upload the test report
-        if: failure()
+      - name: List the test results
+        if: always()
+        run: grep -rhoE '<(testsuite|testcase|failure)( [a-z]+="[^"]*")*' app/build/outputs/androidTest-results
+
+      - name: Upload the test report and a screenshot
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: device-test-report
-          path: app/build/reports/androidTests
+          path: |
+            app/build/reports/androidTests
+            screenshot.png
