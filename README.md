@@ -38,7 +38,7 @@ To move songs between installs, or from the web version, use **Songs > Back up a
 ## Limits of this version
 
 - Playback stops when you leave the app or the screen turns off.
-- Sound timing depends on the phone's WebView, so it is looser than a native app would be.
+- Sound runs through the phone's WebView, on a buffer of about 50 ms to avoid dropouts, so taps respond a little slower than in a native app.
 
 ## How it fits together
 

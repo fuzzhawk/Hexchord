@@ -58,6 +58,14 @@ class AppTest {
     }
 
     @Test
+    fun synthRunsOnTheAudioThreadWithRoomToSpare() {
+        js("loadScene('war'); document.getElementById('play').click()")
+        waitFor("!!synth", "true")
+        waitFor("AC.baseLatency >= .03 || AC.baseLatency", "true")
+        waitFor("!!synth && posB > 8", "true")
+    }
+
+    @Test
     fun draftSurvivesARestart() {
         js("setBpm(137)")
         waitFor("JSON.parse(localStorage.getItem(KEY)).bpm", "137")

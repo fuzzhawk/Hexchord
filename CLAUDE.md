@@ -10,7 +10,7 @@ Hex chords is a chord progression builder on a hexagonal map.
 
 - The **centre hex** is the starter chord. Three rings around it hold 36 more chords. Every chord in an outer ring is at least as discordant, measured from the centre, as every chord in the ring inside it.
 - **Tap** a hex to hear it. **Press and hold** to open a menu: add it to the progression, replace the selected chord, or open a new map with that chord at the centre.
-- The progression plays through one of eight synths, as block chords, strums or arpeggios, with a bass line and a 16-step, two-bar drum machine.
+- The progression plays through one of 17 synths (eight general, nine for film), as block chords, strums or arpeggios, with a bass line and a 16-step, two-bar drum machine.
 - Songs save to a library. Everything exports to a standard MIDI file.
 
 Phone-first, portrait, dark earth-tone theme. It must work fully offline, with no account, ads, analytics or network permission.
@@ -20,12 +20,12 @@ Phone-first, portrait, dark earth-tone theme. It must work fully offline, with n
 | File | Use |
 |---|---|
 | `reference/index.html` | The complete web app: one file, no build step, plain JavaScript. Open it in a browser to try it. |
-| `reference/data.json` | Every table: chords, synth presets, kits, drum patterns, rhythms, arp settings, example songs, ranges, defaults. Ship it as an app asset. **Do not retype it.** |
+| `reference/data.json` | Every table: chords, synth presets, kits, drum patterns, rhythms, arp settings, example songs, film scenes, ranges, defaults. Ship it as an app asset. **Do not retype it.** |
 | `reference/fixtures.json` | Golden outputs from the web app: 21 maps, 120 discord scores, random numbers, and 12 songs with voicings, events and MIDI bytes. Use as unit test resources. |
 | `reference/default-song.mid` | The default song exported, for listening checks. |
 | `reference/screenshots/` | Every screen at 412 dp wide. They use a fallback font; the design font is Rubik. |
 
-Main functions in `index.html`: `discord`, `buildMap`, `voice`, `invert`, `arpSeq`, `events`, `note`, `drum`, `fire`, `tick`, `midi`, `clean`, `store`.
+Main functions in `index.html`: `discord`, `buildMap`, `voice`, `invert`, `arpSeq`, `events`, `note`, `voiceOf`, `synthWorklet`, `loadScene`, `drum`, `fire`, `tick`, `midi`, `clean`, `store`.
 
 ## 3. How to work
 
@@ -144,7 +144,7 @@ The user's `inv` and `oct` are applied afterwards and do **not** affect the next
 Standard MIDI File, format 1, 480 ticks per quarter note.
 
 - Track 1: name, tempo, 4/4, and a marker with the chord name at each chord, repeated for each pass.
-- Then chords on channel 1 with a General MIDI program, bass on channel 2 (program 38), and drums on channel 10. Tracks with no notes are left out.
+- Then chords on channel 1 with a General MIDI program, bass on channel 2 (the bass's `gmProgram`, or 38 if it has none), and drums on channel 10. Tracks with no notes are left out.
 - `loops` repeats the song 1, 2, 4 or 8 times.
 - Before writing: cut a note short if the same pitch starts again; merge two of the same pitch on the same tick. Note-offs come before note-ons at a tick.
 
@@ -168,21 +168,22 @@ chords -> chord gain --+--> duck --> master 0.8 --> limiter --> out
 bass   -> bass gain  -----> duck
 drums  -> drum gain  --------------> master
 ```
-Gains: chords `(vol/100)^1.5 * 0.95`, bass `(bassVol/100)^1.5`, drums `(drumVol/100)^1.5 * 0.8`, reverb send `reverb/100 * 1.1`, delay send `delay/100 * 0.8`. Limiter: threshold -10 dB, ratio 8:1, attack 4 ms, release 160 ms. Smooth every gain change over about 20 ms.
+Gains: chords `(vol/100)^1.5 * 0.95`, bass `(bassVol/100)^1.5`, drums `(drumVol/100)^1.5 * 0.8`, reverb send `reverb/100 * 1.1`, delay send `delay/100 * 0.8`. Limiter: threshold -10 dB, ratio 8:1, attack 4 ms, release 160 ms. After it, a soft ceiling: straight up to 0.7, then `0.7 + 0.3*tanh((x-0.7)/0.3)`, because the limiter lets fast peaks past full scale. Smooth every gain change over about 20 ms.
 
 **Pump:** on each kick, when `pump` is above 0, the duck gain heads for `1 - pump/100*0.92` with a 6 ms time constant, then from 50 ms later back to 1 with a 90 ms one.
 
 ### Synth voice
-All eight synths and three basses are one voice fed by presets in `data.json`. See `note()`.
+All 17 synths and five basses are one voice fed by presets in `data.json`. See `voiceOf()` for the numbers and `synthWorklet()` for the voice itself, which is close to what the C++ needs. `voiceNodes()` is the same voice in browser nodes, a fallback.
 
 - Two to five oscillators, summed into a resonant low-pass, then the amp envelope. Use band-limited saws and squares (PolyBLEP).
 - Peak level `velocity * gain * 0.3`. Linear attack, exponential decay to `peak * sustain` with time constant `decay/3`, exponential release with `release/4`. A note released during its attack releases from the level it had reached.
 - Filter base `cutoff * 2^((bright-50)/18) * (note/60)^1.2`, starting at `base * (1 + envAmount*2*velocity)` and falling with time constant `envDecay/2`.
 - Optional FM: one sine modulator into every oscillator, its depth falling to 12%. Optional pitch vibrato.
 - `attack`, `release` and `bright` come from the song for chords. Basses use their preset values. Picking a synth resets attack and release to its preset.
+- Optional stereo width: oscillators alternate right and left, the outer pairs widest, with a filter for each side.
 - 808 bass: pitch starts at 2.2 times the note and drops in 50 ms.
 
-Allow 48 voices and steal the quietest releasing one first. Drums are synthesised in `drum()` from sines, triangles, squares and filtered noise, with three kits. No samples are needed.
+Allow 48 voices and steal the quietest releasing one first. Drums are synthesised in `drum()` from sines, triangles, squares and filtered noise, with four kits. The film kit also sets its own clap and bell. No samples are needed.
 
 ### Sequencer
 Run it inside the audio callback, counting frames, so timing is sample-accurate. The web app's look-ahead timer (`tick`) is a browser workaround: copy its behaviour, not its method. While playing:
@@ -221,6 +222,7 @@ On wide screens, tablets and landscape, put the map on the left and the tabs on 
 
 **Drum grid**
 - Seven rows by 16 steps, bar 1 or bar 2, with Hit, Soft and Roll brushes. Tap to toggle and drag sideways to paint, and vertical drags still scroll the page. Tapping a row's name mutes it. One drag is one undo step.
+- **Film scenes** (`filmScenes`, on the Sound tab) load a progression together with its sound, playing style, drums and mix. One undo brings back the whole previous song.
 - Loading a pattern also sets tempo, swing and kit when `follow` is on.
 
 **Undo**
@@ -268,7 +270,7 @@ Make an adaptive launcher icon from the map: a pale centre hex with one ring in 
 
 1. **Music core.** `core-music` with all fixture tests passing: maps, discord, random numbers, voicings, events, MIDI bytes. No UI.
 2. **Map and progression.** Main screen, hold gesture, strip, chord editor, undo, draft autosave. Silent.
-3. **Sound.** Engine, eight synths, bass, drums, effects, sequencer, live edits while playing.
+3. **Sound.** Engine, 17 synths, bass, drums, effects, sequencer, live edits while playing.
 4. **Drums and playing panels.** The grid, patterns, strum and arp settings.
 5. **Library and export.** Room, backups both ways with the web app, MIDI save and share.
 6. **Finish.** Background playback, audio focus, tablet layout, TalkBack, icon, release build.
