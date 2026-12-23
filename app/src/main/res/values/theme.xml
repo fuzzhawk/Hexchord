@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#19140E</color>
+    <color name="deep">#0F0C08</color>
+
+    <!-- Dark whatever the system setting. The web app's pickers open as native dialogs in this theme. -->
+    <style name="Theme.HexChords" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">#30271B</item>
+        <item name="android:colorAccent">#CC8244</item>
+    </style>
+</resources>
