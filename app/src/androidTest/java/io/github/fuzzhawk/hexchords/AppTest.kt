@@ -86,11 +86,8 @@ class AppTest {
     @Test
     fun midiOpensTheShareSheet() {
         js("document.querySelector('[data-tab=\"3\"]').click(); document.getElementById('shareparts').click()")
-        assertNotNull(
-            "The share sheet did not open",
-            device.wait(Until.findObject(By.textContains("-drums.mid")), 20_000)
-                ?: device.wait(Until.findObject(By.pkg(Pattern.compile(".*(intentresolver|^android$).*"))), 5_000),
-        )
+        val sheet = By.pkg(Pattern.compile("android|.*intentresolver"))
+        assertNotNull("The share sheet did not open", device.wait(Until.findObject(sheet), 20_000))
         device.pressBack()
     }
 
@@ -110,6 +107,7 @@ class AppTest {
             if (last == expected) return
             SystemClock.sleep(200)
         }
-        fail("Expected $expected but got $last from: $code")
+        val onScreen = device.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text}${if (it.isEnabled) "" else " (disabled)"}" }
+        fail("Expected $expected but got $last from: $code\nOn screen, in ${device.currentPackageName}: $onScreen")
     }
 }

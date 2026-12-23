@@ -81,7 +81,7 @@ jobs:
 
       - name: List the test results
         if: always()
-        run: grep -rhoE '<(testsuite|testcase|failure)( [a-z]+="[^"]*")*' app/build/outputs/androidTest-results
+        run: grep -rhE -A3 '<(testsuite |testcase|failure)' app/build/outputs/androidTest-results --include='*.xml'
 
       - name: Upload the test report and a screenshot
         if: always()
