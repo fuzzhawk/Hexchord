@@ -79,7 +79,19 @@ class AppTest {
     fun midiControllerPlaysThePads() {
         js("window.hits = new Set(); { const hit = hitPad; window.hitPad = i => { hits.add(i); hit(i); }; }")
         js("document.querySelector('[data-tab=\"' + TABS.indexOf('Pads') + '\"]').click(); document.getElementById('midiin').click()")
-        waitFor("[...hits].join()", "\"2\"")
+        val log = StringBuilder()
+        val ctx = instrumentation.targetContext
+        val mm = ctx.getSystemService(android.media.midi.MidiManager::class.java)
+        log.append("feature ${ctx.packageManager.hasSystemFeature("android.software.midi")} devices ${mm?.devices?.map { it.toString() }}\n")
+        js("window.r='pending'; navigator.requestMIDIAccess().then(m => { window.mm=m; r='ok '+m.inputs.size+' '+[...m.inputs.values()].map(i=>i.name+i.state+i.connection) }, e => r='refused '+e)")
+        SystemClock.sleep(5000)
+        log.append("web ${js("r")} ${js("typeof mm=='object' && [...mm.inputs.values()].map(i=>i.name+' '+i.state+' '+i.connection).join()")} hits ${js("[...hits].join()")} version ${js("navigator.userAgent")}\n")
+        val got = CountDownLatch(1)
+        val info = mm?.devices?.firstOrNull { it.outputPortCount > 0 }
+        if (info != null) mm.openDevice(info, { d -> d?.openOutputPort(0)?.connect(object : android.media.midi.MidiReceiver() {
+            override fun onSend(m: ByteArray, o: Int, c: Int, ts: Long) { got.countDown() } }) }, android.os.Handler(android.os.Looper.getMainLooper()))
+        log.append("native receives ${got.await(8, TimeUnit.SECONDS)}")
+        fail("DIAG $log")
     }
 
     @Test

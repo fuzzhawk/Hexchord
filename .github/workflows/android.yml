@@ -73,7 +73,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           script: |
-            ./gradlew :app:connectedDebugAndroidTest
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.fuzzhawk.hexchords.AppTest#midiControllerPlaysThePads
             ./gradlew :app:installDebug
             adb shell am start -W -n io.github.fuzzhawk.hexchords/.MainActivity
             sleep 5
