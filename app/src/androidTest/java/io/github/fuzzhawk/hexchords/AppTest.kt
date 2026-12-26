@@ -32,7 +32,8 @@ class AppTest {
     @Before
     fun open() {
         app = ActivityScenario.launch(MainActivity::class.java)
-        waitFor("document.querySelectorAll('#map .h').length", "29")
+        // The app reopens on the map it was left on, so don't assume which one.
+        waitFor("document.querySelectorAll('#map .h').length > 0", "true")
     }
 
     @After
@@ -66,7 +67,9 @@ class AppTest {
     }
 
     @Test
-    fun discordMapOpens() {
+    fun bothMapsOpen() {
+        js("document.querySelector('[data-view=key]').click()")
+        waitFor("document.querySelectorAll('#map .h').length", "29")
         js("document.querySelector('[data-view=map]').click()")
         waitFor("document.querySelectorAll('#map .h').length", "37")
     }
@@ -74,7 +77,7 @@ class AppTest {
     /** TestMidiController stands in for a USB controller: it sends note 38, the third pad, over and over. */
     @Test
     fun midiControllerPlaysThePads() {
-        js("window.hits = new Set(); const play = hitPad; window.hitPad = i => { hits.add(i); play(i); }")
+        js("window.hits = new Set(); { const hit = hitPad; window.hitPad = i => { hits.add(i); hit(i); }; }")
         js("document.querySelector('[data-tab=\"' + TABS.indexOf('Pads') + '\"]').click(); document.getElementById('midiin').click()")
         waitFor("[...hits].join()", "\"2\"")
     }
