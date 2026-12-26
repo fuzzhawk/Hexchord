@@ -32,7 +32,7 @@ class AppTest {
     @Before
     fun open() {
         app = ActivityScenario.launch(MainActivity::class.java)
-        waitFor("document.querySelectorAll('#map .h').length", "37")
+        waitFor("document.querySelectorAll('#map .h').length", "29")
     }
 
     @After
@@ -66,6 +66,20 @@ class AppTest {
     }
 
     @Test
+    fun discordMapOpens() {
+        js("document.querySelector('[data-view=map]').click()")
+        waitFor("document.querySelectorAll('#map .h').length", "37")
+    }
+
+    /** TestMidiController stands in for a USB controller: it sends note 38, the third pad, over and over. */
+    @Test
+    fun midiControllerPlaysThePads() {
+        js("window.hits = new Set(); const play = hitPad; window.hitPad = i => { hits.add(i); play(i); }")
+        js("document.querySelector('[data-tab=\"' + TABS.indexOf('Pads') + '\"]').click(); document.getElementById('midiin').click()")
+        waitFor("[...hits].join()", "\"2\"")
+    }
+
+    @Test
     fun draftSurvivesARestart() {
         js("setBpm(137)")
         waitFor("JSON.parse(localStorage.getItem(KEY)).bpm", "137")
@@ -96,11 +110,14 @@ class AppTest {
 
     @Test
     fun midiOpensTheShareSheet() {
-        js("document.querySelector('[data-tab=\"3\"]').click(); document.getElementById('shareparts').click()")
+        openExportTab()
+        js("document.getElementById('shareparts').click()")
         val sheet = By.pkg(Pattern.compile("android|.*intentresolver"))
         assertNotNull("The share sheet did not open", device.wait(Until.findObject(sheet), 20_000))
         device.pressBack()
     }
+
+    private fun openExportTab() = js("document.querySelector('[data-tab=\"' + TABS.indexOf('Export') + '\"]').click()")
 
     private fun js(code: String): String {
         val done = CountDownLatch(1)
@@ -125,7 +142,8 @@ class AppTest {
     private fun saveMidi(whilePicking: () -> Unit = {}) {
         val name = "device-test-${System.currentTimeMillis()}"
         js("put(DEF()); songs.set('t', { name: '$name', song: DEF() }); S.songId = 't'")
-        js("document.querySelector('[data-tab=\"3\"]').click(); document.getElementById('export').click()")
+        openExportTab()
+        js("document.getElementById('export').click()")
         assertTrue("The file picker did not open", device.wait(Until.hasObject(PICKER), 20_000))
         whilePicking()
         // The picker's layout can still be moving when Save appears, so a tap may miss. Try again while it is open.

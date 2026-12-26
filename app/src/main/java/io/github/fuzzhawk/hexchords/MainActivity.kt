@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -89,6 +90,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                // Lets a connected MIDI controller play the pads. Everything else stays refused.
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val midi = PermissionRequest.RESOURCE_MIDI_SYSEX
+                    if (midi in request.resources) request.grant(arrayOf(midi)) else request.deny()
+                }
+
                 override fun onShowFileChooser(
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,

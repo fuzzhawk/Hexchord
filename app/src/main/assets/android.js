@@ -39,6 +39,12 @@
   // The web app's hold gesture calls this. A haptic tick needs no vibrate permission.
   navigator.vibrate = () => { app.haptic(); return true; };
 
+  // Pads play as the finger lands, several at once. The click that follows a touch would play them again.
+  const padAt = e => e.target.closest('[data-pad]');
+  $('p5').addEventListener('pointerdown', e => { const b = padAt(e); if (b && !e.button) hitPad(+b.dataset.pad); });
+  $('p5').addEventListener('click', e => { if (padAt(e) && e.detail) e.stopPropagation(); });
+  document.head.insertAdjacentHTML('beforeend', '<style>#pads{touch-action:none}</style>');
+
   // WebView slows timers to one a second when hidden, which would make playback stutter, so stop cleanly.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;

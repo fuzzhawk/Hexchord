@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<devices>
+    <device manufacturer="Hexchord" product="Test controller">
+        <output-port name="out" />
+    </device>
+</devices>
